@@ -1,0 +1,281 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Grabadora al Revés</title>
+    <!-- Tailwind CSS para un diseño limpio y adaptable a móviles -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        /* Fuente limpia y moderna */
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap');
+        body {
+            font-family: 'Inter', sans-serif;
+            touch-action: manipulation; /* Mejora la respuesta táctil en móviles */
+        }
+        /* Animación de pulso cuando está grabando */
+        .recording-pulse {
+            animation: pulse-red 1.5s infinite;
+        }
+        @keyframes pulse-red {
+            0% {
+                box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.7);
+            }
+            70% {
+                box-shadow: 0 0 0 20px rgba(239, 68, 68, 0);
+            }
+            100% {
+                box-shadow: 0 0 0 0 rgba(239, 68, 68, 0);
+            }
+        }
+    </style>
+</head>
+<body class="bg-slate-900 text-white min-h-screen flex items-center justify-center p-4">
+
+    <main class="w-full max-w-md bg-slate-800 rounded-3xl shadow-2xl p-6 sm:p-8 flex flex-col items-center text-center border border-slate-700">
+        
+        <!-- Encabezado -->
+        <h1 class="text-2xl sm:text-3xl font-bold mb-2 bg-gradient-to-r from-indigo-400 to-cyan-400 bg-clip-text text-transparent">
+            Voz al Revés
+        </h1>
+        <p class="text-slate-400 text-sm mb-8">
+            Graba algo y escúchalo al revés al instante. Todo ocurre en tu teléfono.
+        </p>
+
+        <!-- Cuadro de mensajes de error/estado -->
+        <div id="statusBox" class="w-full text-sm font-medium py-2 px-4 rounded-xl mb-6 bg-slate-700/50 text-slate-300 transition-colors">
+            Listo para grabar
+        </div>
+
+        <!-- Botón principal de grabación -->
+        <button id="recordBtn" class="w-32 h-32 rounded-full bg-red-500 hover:bg-red-600 active:scale-95 transition-all flex flex-col items-center justify-center shadow-lg cursor-pointer mb-8 focus:outline-none">
+            <!-- Icono de micrófono -->
+            <svg id="micIcon" class="w-12 h-12 text-white mb-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 11a7 7 0 01-7 7m0 0a7 7 0 01-7-7m7 7v4m0 0H8m4 0h4m-4-8a3 3 0 01-3-3V5a3 3 0 116 0v6a3 3 0 01-3 3z"></path>
+            </svg>
+            <!-- Icono de detener (oculto por defecto) -->
+            <svg id="stopIcon" class="w-12 h-12 text-white mb-1 hidden" fill="currentColor" viewBox="0 0 24 24">
+                <rect x="6" y="6" width="12" height="12" rx="2"></rect>
+            </svg>
+            <span id="recordBtnText" class="text-xs font-bold uppercase tracking-wider">Grabar</span>
+        </button>
+
+        <!-- Sección de Audio al Revés (oculta hasta que se grabe algo) -->
+        <div id="reverseSection" class="w-full pt-6 border-t border-slate-700 hidden flex-col items-center">
+            <h2 class="text-lg font-semibold text-cyan-400 mb-4 flex items-center gap-2">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12.066 11.2a1 1 0 000 1.6l5.334 4A1 1 0 0019 16V8a1 1 0 00-1.6-.8l-5.333 4zM4.066 11.2a1 1 0 000 1.6l5.334 4A1 1 0 0011 16V8a1 1 0 00-1.6-.8l-5.334 4z"></path>
+                </svg>
+                Audio al revés
+            </h2>
+            
+            <!-- Reproductor HTML5 nativo con el audio invertido -->
+            <audio id="reversedAudioPlayer" controls class="w-full rounded-xl mb-4"></audio>
+
+            <!-- Botón rápido para reproducir de nuevo -->
+            <button id="playReverseBtn" class="w-full py-3 px-6 rounded-xl bg-indigo-600 hover:bg-indigo-700 active:scale-95 transition-all font-semibold flex items-center justify-center gap-2 shadow-md">
+                <svg class="w-5 h-5" fill="currentColor" viewBox="0 0 24 24">
+                    <path d="M8 5v14l11-7z"></path>
+                </svg>
+                Reproducir al revés
+            </button>
+        </div>
+
+    </main>
+
+    <script>
+        // Referencias a los elementos del DOM
+        const recordBtn = document.getElementById('recordBtn');
+        const recordBtnText = document.getElementById('recordBtnText');
+        const micIcon = document.getElementById('micIcon');
+        const stopIcon = document.getElementById('stopIcon');
+        const statusBox = document.getElementById('statusBox');
+        const reverseSection = document.getElementById('reverseSection');
+        const reversedAudioPlayer = document.getElementById('reversedAudioPlayer');
+        const playReverseBtn = document.getElementById('playReverseBtn');
+
+        // Variables de estado para la grabación y audio
+        let mediaRecorder;
+        let audioChunks = [];
+        let isRecording = false;
+        let audioContext;
+
+        // Función para actualizar el cuadro de estado visualmente
+        function setStatus(message, type = 'normal') {
+            statusBox.textContent = message;
+            statusBox.className = 'w-full text-sm font-medium py-2 px-4 rounded-xl mb-6 transition-colors ';
+            if (type === 'recording') {
+                statusBox.className += 'bg-red-500/20 text-red-400 border border-red-500/30';
+            } else if (type === 'error') {
+                statusBox.className += 'bg-amber-500/20 text-amber-400 border border-amber-500/30';
+            } else if (type === 'success') {
+                statusBox.className += 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30';
+            } else {
+                statusBox.className += 'bg-slate-700/50 text-slate-300';
+            }
+        }
+
+        // Evento al tocar el botón de grabar/detener
+        recordBtn.addEventListener('click', async () => {
+            if (!isRecording) {
+                await startRecording();
+            } else {
+                stopRecording();
+            }
+        });
+
+        // Iniciar la grabación desde el micrófono
+        async function startRecording() {
+            try {
+                // Pedir permiso para usar el micrófono
+                const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+                
+                // Inicializar AudioContext en la interacción del usuario (necesario en iOS/Android)
+                if (!audioContext) {
+                    audioContext = new (window.AudioContext || window.webkitAudioContext)();
+                }
+                if (audioContext.state === 'suspended') {
+                    await audioContext.resume();
+                }
+
+                audioChunks = [];
+                mediaRecorder = new MediaRecorder(stream);
+
+                mediaRecorder.ondataavailable = (event) => {
+                    if (event.data.size > 0) {
+                        audioChunks.push(event.data);
+                    }
+                };
+
+                mediaRecorder.onstop = async () => {
+                    // Detener el uso del micrófono para apagar el indicador del teléfono
+                    stream.getTracks().forEach(track => track.stop());
+                    await processAndReverseAudio();
+                };
+
+                mediaRecorder.start();
+                isRecording = true;
+
+                // Actualizar interfaz
+                recordBtn.classList.add('recording-pulse');
+                micIcon.classList.add('hidden');
+                stopIcon.classList.remove('hidden');
+                recordBtnText.textContent = 'Detener';
+                reverseSection.classList.add('hidden');
+                setStatus('Grabando... toca para detener', 'recording');
+
+            } catch (err) {
+                console.error('Error al acceder al micrófono:', err);
+                setStatus('No se pudo acceder al micrófono. Revisa los permisos.', 'error');
+            }
+        }
+
+        // Detener la grabación
+        function stopRecording() {
+            if (mediaRecorder && isRecording) {
+                mediaRecorder.stop();
+                isRecording = false;
+
+                // Restaurar interfaz del botón
+                recordBtn.classList.remove('recording-pulse');
+                micIcon.classList.remove('hidden');
+                stopIcon.classList.add('hidden');
+                recordBtnText.textContent = 'Grabar';
+                setStatus('Invirtiendo el audio...', 'normal');
+            }
+        }
+
+        // Procesar el audio grabado e invertirlo en memoria
+        async function processAndReverseAudio() {
+            try {
+                const audioBlob = new Blob(audioChunks, { type: mediaRecorder.mimeType });
+                const arrayBuffer = await audioBlob.arrayBuffer();
+                
+                // Decodificar el audio a muestras PCM
+                const audioBuffer = await audioContext.decodeAudioData(arrayBuffer);
+
+                // Invertir los datos de cada canal (mono o estéreo)
+                for (let channel = 0; channel < audioBuffer.numberOfChannels; channel++) {
+                    const channelData = audioBuffer.getChannelData(channel);
+                    Array.prototype.reverse.call(channelData);
+                }
+
+                // Convertir el AudioBuffer invertido a un archivo WAV en memoria
+                const wavBlob = audioBufferToWav(audioBuffer);
+                const audioUrl = URL.createObjectURL(wavBlob);
+
+                // Asignar al reproductor y mostrar la sección
+                reversedAudioPlayer.src = audioUrl;
+                reverseSection.classList.remove('hidden');
+                reverseSection.classList.add('flex');
+                setStatus('¡Listo! Escucha tu audio al revés abajo.', 'success');
+
+            } catch (err) {
+                console.error('Error al procesar el audio:', err);
+                setStatus('Error al invertir el audio. Intenta grabar de nuevo.', 'error');
+            }
+        }
+
+        // Botón extra para reproducir fácilmente
+        playReverseBtn.addEventListener('click', () => {
+            reversedAudioPlayer.currentTime = 0;
+            reversedAudioPlayer.play();
+        });
+
+        // Utilidad para convertir un AudioBuffer a formato WAV (compatible con todos los móviles)
+        function audioBufferToWav(buffer) {
+            const numOfChan = buffer.numberOfChannels;
+            const length = buffer.length * numOfChan * 2 + 44;
+            const outBuffer = new ArrayBuffer(length);
+            const view = new DataView(outBuffer);
+            const channels = [];
+            let sample;
+            let offset = 0;
+            let pos = 0;
+
+            // Escribir cabecera WAV
+            setUint32(0x46464952); // "RIFF"
+            setUint32(length - 8); // tamaño del archivo - 8
+            setUint32(0x45564157); // "WAVE"
+
+            setUint32(0x20746d66); // chunk "fmt "
+            setUint32(16);         // tamaño = 16
+            setUint16(1);          // PCM (sin compresión)
+            setUint16(numOfChan);
+            setUint32(buffer.sampleRate);
+            setUint32(buffer.sampleRate * 2 * numOfChan);
+            setUint16(numOfChan * 2);
+            setUint16(16);         // 16-bit
+
+            setUint32(0x61746164); // chunk "data"
+            setUint32(length - pos - 4);
+
+            // Escribir datos intercalados de los canales
+            for (let i = 0; i < buffer.numberOfChannels; i++) {
+                channels.push(buffer.getChannelData(i));
+            }
+
+            while (pos < length) {
+                for (let i = 0; i < numOfChan; i++) {
+                    sample = Math.max(-1, Math.min(1, channels[i][offset]));
+                    sample = (sample < 0 ? sample * 0x8000 : sample * 0x7FFF) | 0;
+                    view.setInt16(pos, sample, true);
+                    pos += 2;
+                }
+                offset++;
+            }
+
+            return new Blob([outBuffer], { type: 'audio/wav' });
+
+            function setUint16(data) {
+                view.setUint16(pos, data, true);
+                pos += 2;
+            }
+            function setUint32(data) {
+                view.setUint32(pos, data, true);
+                pos += 4;
+            }
+        }
+    </script>
+</body>
+</html>
